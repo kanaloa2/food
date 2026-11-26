@@ -1,3 +1,5 @@
+import { useSyncStatus } from '../sync';
+import { shownPhoto } from '../lib/photo';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrders, useRestaurants } from '../hooks';
@@ -40,6 +42,7 @@ export function RestaurantsPage() {
   };
 
   const stats = useMemo(() => statsByRestaurant(orders ?? []), [orders]);
+  const syncStatus = useSyncStatus();
   const cuisines = useMemo(() => cuisinesInUse(restaurants ?? []), [restaurants]);
   const shown = useMemo(
     () => filterRestaurants(restaurants ?? [], stats, { query, cuisine, favoritesOnly, sort }),
@@ -47,6 +50,7 @@ export function RestaurantsPage() {
   );
 
   if (!restaurants || !orders) return <div className="page" />;
+  const firstLoad = restaurants.length === 0 && !syncStatus.lastSyncedAt && syncStatus.state === 'syncing';
 
   return (
     <div className="page">
@@ -64,7 +68,9 @@ export function RestaurantsPage() {
         </div>
       </div>
 
-      {restaurants.length === 0 ? (
+      {firstLoad ? (
+        <Empty icon="⏳" title="Loading your restaurants…" />
+      ) : restaurants.length === 0 ? (
         <Empty icon="🥡" title="No restaurants yet">
           <p className="muted">Add the places you order pickup from, with their phone number and menu link, then log each order and rate it.</p>
           <div className="row-actions center-actions">
@@ -118,7 +124,7 @@ export function RestaurantsPage() {
                 const s = stats.get(r.id);
                 return (
                   <article key={r.id} className="card rest-card" onClick={() => navigate(`/restaurants/${r.id}`)}>
-                    {r.photo ? <img className="card-cover" src={r.photo} alt="" loading="lazy" /> : <div className="card-cover card-cover-empty" aria-hidden>🍽️</div>}
+                    {shownPhoto(r.photo) ? <img className="card-cover" src={shownPhoto(r.photo)} alt="" loading="lazy" /> : <div className="card-cover card-cover-empty" aria-hidden>🍽️</div>}
                     <div className="card-body">
                       <h2>
                         <Link to={`/restaurants/${r.id}`} onClick={(e) => e.stopPropagation()}>

@@ -28,3 +28,11 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.src = src;
   });
 }
+
+/**
+ * The photo as an image source, or undefined while it's still downloading (a fresh device
+ * holds the storage path until the image arrives).
+ */
+export function shownPhoto(photo: string | undefined | null): string | undefined {
+  return photo && /^(data:|blob:)/.test(photo) ? photo : undefined;
+}

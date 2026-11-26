@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { resizeImage } from '../lib/photo';
+import { resizeImage, shownPhoto } from '../lib/photo';
 
 interface Props {
   value?: string;
@@ -27,8 +27,8 @@ export function PhotoField({ value, onChange }: Props) {
 
   return (
     <div className="photo-field">
-      {value ? (
-        <img src={value} alt="" className="photo-preview" />
+      {shownPhoto(value) ? (
+        <img src={shownPhoto(value)} alt="" className="photo-preview" />
       ) : (
         <div className="photo-preview photo-empty" aria-hidden>
           📷

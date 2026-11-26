@@ -360,20 +360,24 @@ export class SyncEngine {
     if (!this.userId) return;
     if ((await this.db.outbox.count()) > 0) return; // push first; pull next time
 
-    const remote = {} as Record<TableName, Row[]>;
-    for (const t of ALL_TABLES) remote[t] = await this.fetchAll(t);
+    const fetched = await Promise.all(ALL_TABLES.map((t) => this.fetchAll(t)));
+    const remote = Object.fromEntries(ALL_TABLES.map((t, i) => [t, fetched[i]])) as Record<TableName, Row[]>;
 
-    // Resolve photo paths to images (downloading only ones we don't have yet).
+    // Use photos this device already has. The rest keep their storage path for now, so the
+    // rows show straight away and the images fill in as they download (below).
+    const missing = new Set<string>();
     for (const t of ALL_TABLES) {
       if (!HAS_PHOTO[t]) continue;
       for (const r of remote[t]) {
         if (typeof r.photo === 'string' && r.photo && !r.photo.startsWith('data:')) {
-          r.photo = (await this.resolvePhoto(r.photo)) ?? undefined;
-          if (r.photo === undefined) delete r.photo;
+          const cached = await this.db.photoCache.get(r.photo);
+          if (cached) r.photo = cached.dataUrl;
+          else missing.add(r.photo);
         }
       }
     }
 
+    let applied = false;
     await this.db.transaction('rw', [...ALL_TABLES, 'outbox'], async (tx) => {
       this.remoteTx.add(tx);
       // A local change landed while we were fetching: keep it, try again after pushing.
@@ -381,6 +385,7 @@ export class SyncEngine {
         this.again = true;
         return;
       }
+      applied = true;
       for (const t of ALL_TABLES) {
         const table = this.db.table(t);
         const local = (await table.toArray()) as Row[];
@@ -388,10 +393,36 @@ export class SyncEngine {
         const remoteIds = new Set(remote[t].map((r) => String(r.id)));
         const gone = local.filter((r) => !remoteIds.has(String(r.id))).map((r) => r.id);
         if (gone.length) await table.bulkDelete(gone as string[]);
-        const changed = remote[t].filter((r) => !sameRow(t, localById.get(String(r.id)), r));
+        const changed = remote[t].filter((r) => {
+          const mine = localById.get(String(r.id));
+          // Don't swap an image we already show for its not-yet-downloaded path.
+          if (mine && typeof r.photo === 'string' && missing.has(r.photo) && typeof mine.photo === 'string' && mine.photo.startsWith('data:')) {
+            r.photo = mine.photo;
+          }
+          return !sameRow(t, mine, r);
+        });
         if (changed.length) await table.bulkPut(changed);
       }
     });
+    if (applied && missing.size) await this.downloadPhotos([...missing]);
+  }
+
+  /** Downloads photos a few at a time and puts each into the rows that use it. */
+  private async downloadPhotos(paths: string[]) {
+    const queue = [...paths];
+    const worker = async () => {
+      for (let path = queue.shift(); path; path = queue.shift()) {
+        const dataUrl = await this.resolvePhoto(path);
+        if (!dataUrl) continue;
+        await this.silently(async () => {
+          for (const t of ALL_TABLES) {
+            if (!HAS_PHOTO[t]) continue;
+            await this.db.table(t).filter((r: Row) => r.photo === path).modify({ photo: dataUrl });
+          }
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
   }
 
   private async fetchAll(t: TableName): Promise<Row[]> {

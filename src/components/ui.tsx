@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { RichText } from './RichText';
+import { shownPhoto } from '../lib/photo';
 
-export function Thumb({ photo, icon, size = 'md', alt = '' }: { photo?: string; icon: string; size?: 'sm' | 'md' | 'lg'; alt?: string }) {
+export function Thumb({ photo: raw, icon, size = 'md', alt = '' }: { photo?: string; icon: string; size?: 'sm' | 'md' | 'lg'; alt?: string }) {
+  const photo = shownPhoto(raw);
   return photo ? (
     <img className={`thumb thumb-${size}`} src={photo} alt={alt} loading="lazy" />
   ) : (
@@ -14,7 +16,7 @@ export function Thumb({ photo, icon, size = 'md', alt = '' }: { photo?: string; 
 
 /** Detail page header: optional hero photo, title, subtitle, description and actions. */
 export function Hero({
-  photo,
+  photo: rawPhoto,
   icon,
   kicker,
   title,
@@ -30,6 +32,7 @@ export function Hero({
   description?: string;
   actions?: ReactNode;
 }) {
+  const photo = shownPhoto(rawPhoto);
   return (
     <section className={`hero${photo ? ' hero-photo' : ''}`}>
       {photo && <img src={photo} alt="" className="hero-img" />}
