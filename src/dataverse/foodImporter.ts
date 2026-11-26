@@ -140,7 +140,7 @@ interface Rule {
 }
 
 const RESTAURANT_RULES: Record<Exclude<RestaurantField, 'name'>, Rule> = {
-  phone: { words: /phone|tel|mobile|cell|number/, types: TEXT },
+  phone: { words: /phone|tel|mobile|cell|number/, types: TEXT, avoid: /ext|option|opt\b|menu/ },
   menuUrl: { words: /menu/, types: TEXT },
   website: { words: /website|web|url|site|link|homepage/, types: TEXT, avoid: /menu/ },
   address: { words: /address|street|location|city/, types: TEXT },

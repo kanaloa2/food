@@ -22,6 +22,7 @@ const rest: TableMeta = {
   image: { column: 'cr1_logo', full: true },
   columns: [
     { name: 'cr1_name', label: 'Name', type: 'String' },
+    { name: 'cr1_phoneext', label: 'Phone Ext', type: 'String' },
     { name: 'cr1_phonenumber', label: 'Phone Number', type: 'String' },
     { name: 'cr1_menuurl', label: 'Menu URL', type: 'String' },
     { name: 'cr1_website', label: 'Website', type: 'String' },

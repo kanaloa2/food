@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useOrder, useRestaurant } from '../hooks';
 import * as repo from '../lib/repo';
-import { formatMoney, formatWhen } from '../lib/format';
+import { formatMoney, formatWhen, telHref } from '../lib/format';
 import { firstLine } from '../lib/richText';
 import { Crumbs, Hero, NotFound } from '../components/ui';
-import { OrderDialog } from '../components/dialogs';
+import { OrderDialog, RestaurantDialog } from '../components/dialogs';
 import { StarInput } from '../components/Stars';
 import { ActionLinks } from '../components/ActionLinks';
 
@@ -16,9 +16,13 @@ export function OrderPage() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [again, setAgain] = useState(false);
+  const [editingPlace, setEditingPlace] = useState(false);
 
   if (order === undefined || (order && r === undefined)) return <div className="page" />;
   if (order === null || r === null || !r) return <NotFound what="Order" />;
+
+  const tel = telHref(r.phone);
+  const phoneNote = !tel && r.phone.trim() ? r.phone.trim() : '';
 
   return (
     <div className="page narrow">
@@ -35,7 +39,16 @@ export function OrderPage() {
             <button className="btn btn-primary" onClick={() => setAgain(true)}>
               Order again
             </button>
-            <ActionLinks r={r} compact />
+            {tel ? (
+              <a className="btn btn-primary call-number" href={tel} aria-label={`Call ${r.name} at ${r.phone}`}>
+                📞 {r.phone}
+              </a>
+            ) : (
+              <button className="btn btn-secondary" onClick={() => setEditingPlace(true)} title={phoneNote ? `Saved as “${phoneNote}”, which isn’t a phone number` : undefined}>
+                📞 Add phone number
+              </button>
+            )}
+            <ActionLinks r={r} compact noCall />
             <button className="btn btn-ghost" onClick={() => setEditing(true)}>
               Edit
             </button>
@@ -62,6 +75,7 @@ export function OrderPage() {
         </button>
       </section>
 
+      <RestaurantDialog open={editingPlace} onClose={() => setEditingPlace(false)} existing={r} />
       <OrderDialog open={editing} onClose={() => setEditing(false)} existing={order} />
       <OrderDialog open={again} onClose={() => setAgain(false)} draft={repo.reorderDraft(order)} onSaved={(id) => navigate(`/orders/${id}`)} />
     </div>
