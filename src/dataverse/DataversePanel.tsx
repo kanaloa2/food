@@ -23,6 +23,7 @@ import {
   type TableMeta,
 } from './foodImporter';
 import { reconcileSettings, saveAccountSettings } from './accountSettings';
+import { saveReport } from './report';
 
 const MAPPING_KEY = 'food.dataverse.mapping';
 
@@ -73,6 +74,7 @@ export function DataversePanel() {
   const [syncNote, setSyncNote] = useState('');
   const [summary, setSummary] = useState('');
   const [copied, setCopied] = useState(false);
+  const [reportNote, setReportNote] = useState('');
   const [, setAttempt] = useState(0);
   const attemptRef = useRef(0);
 
@@ -114,7 +116,10 @@ export function DataversePanel() {
       const result = await fn();
       return attemptRef.current === mine ? result : undefined;
     } catch (e) {
-      if (attemptRef.current === mine) setError(friendlyAuthError(e));
+      const msg = friendlyAuthError(e);
+      if (attemptRef.current === mine) setError(msg);
+      const raw = e as { errorCode?: string; message?: string };
+      void saveReport(what, msg, { errorCode: raw?.errorCode ?? '', rawMessage: String(raw?.message ?? e).slice(0, 2000), ...context() });
     } finally {
       if (attemptRef.current === mine) setBusy('');
     }
@@ -229,12 +234,6 @@ export function DataversePanel() {
     }
   }
 
-  async function describe() {
-    const picked = (tables ?? []).filter((t) => t.logicalName === mapping.restaurantTable || t.logicalName === mapping.orderTable);
-    const result = await run('Reading table details…', () => describeTables(config, picked));
-    if (result) setSummary(summaryText(config.envUrl, result));
-  }
-
   async function copy() {
     try {
       await navigator.clipboard.writeText(summary);
@@ -243,6 +242,38 @@ export function DataversePanel() {
     } catch {
       setError('Couldn’t copy automatically. Select the text below and copy it.');
     }
+  }
+
+  /** What the import was looking at: names and choices only, no row data. */
+  function context(): Record<string, unknown> {
+    return {
+      environment: config.envUrl,
+      signedIn: !!account,
+      tables: tables?.map((t) => `${t.displayName} (${t.logicalName})`),
+      mapping,
+      restaurantColumns: metas.restaurant?.columns.map((c) => `${c.name}:${c.type}`),
+      orderColumns: metas.order?.columns.map((c) => `${c.name}:${c.type}`),
+      images: { restaurant: metas.restaurant?.image ?? null, order: metas.order?.image ?? null },
+    };
+  }
+
+  async function sendDetails() {
+    setReportNote('');
+    const result = await run('Gathering table details…', async () => {
+      const list = tables ?? (await listTables(config));
+      if (!tables) setTables(list);
+      const picked = list.filter((t) => t.logicalName === mapping.restaurantTable || t.logicalName === mapping.orderTable);
+      const described = picked.length ? await describeTables(config, picked) : [];
+      if (described.length) setSummary(summaryText(config.envUrl, described));
+      const ok = await saveReport('Shared table details', error, {
+        ...context(),
+        tables: list.map((t) => `${t.displayName} (${t.logicalName})`),
+        described,
+      });
+      return ok;
+    });
+    if (result === true) setReportNote('Saved to your account. Tell Claude and it can read them, no pasting needed.');
+    else if (result === false) setReportNote('Couldn’t save the details. Check you’re online and try again.');
   }
 
   const setRest = (f: RestaurantField, v: string) => {
@@ -459,23 +490,37 @@ export function DataversePanel() {
 
       {plan && !busy && <ImportPreview plan={plan} includePhotos={includePhotos} setIncludePhotos={setIncludePhotos} onImport={doImport} />}
 
-      {account && tables && !editing && (mapping.restaurantTable || mapping.orderTable) && (
-        <details className="dv-advanced">
-          <summary>Advanced: copy table details</summary>
-          <p className="muted small">Lists the chosen tables’ columns and links, with no row data, for troubleshooting.</p>
-          {summary ? (
-            <div className="dv-summary">
-              <div className="row-actions">
-                <button className="btn btn-small btn-primary" onClick={copy}>
-                  {copied ? 'Copied ✓' : 'Copy table details'}
-                </button>
-              </div>
-              <textarea className="dv-output" readOnly value={summary} rows={10} onFocus={(e) => e.target.select()} />
-            </div>
-          ) : (
-            <button className="btn btn-small btn-ghost" disabled={!!busy} onClick={describe}>
-              Get table details
+      {(account || error) && !editing && (
+        <details className="dv-advanced" open={!!error}>
+          <summary>Trouble importing? Share the details</summary>
+          <p className="muted small">
+            Saves the table and column names Pickup sees, your column choices and the last error to your account, so Claude
+            can read them. No restaurant or order data is included.
+          </p>
+          <div className="row-actions">
+            <button
+              className="btn btn-small btn-secondary"
+              disabled={!!busy}
+              onClick={() =>
+                account
+                  ? sendDetails()
+                  : saveReport('Shared error', error, context()).then((ok) =>
+                      setReportNote(ok ? 'Saved to your account. Tell Claude and it can read it, no pasting needed.' : 'Couldn’t save the details. Check you’re online and try again.'),
+                    )
+              }
+            >
+              Save details for Claude
             </button>
+            {summary && (
+              <button className="btn btn-small btn-ghost" onClick={copy}>
+                {copied ? 'Copied ✓' : 'Copy table details'}
+              </button>
+            )}
+          </div>
+          {reportNote && (
+            <p className="muted small" role="status">
+              {reportNote}
+            </p>
           )}
         </details>
       )}
