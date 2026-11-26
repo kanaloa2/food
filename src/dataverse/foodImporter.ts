@@ -21,7 +21,7 @@ import type { DataverseConfig } from './config';
 
 type Json = Record<string, unknown>;
 
-export const RESTAURANT_FIELDS = ['name', 'phone', 'menuUrl', 'website', 'address', 'cuisine', 'description', 'favorite'] as const;
+export const RESTAURANT_FIELDS = ['name', 'phone', 'phoneExt', 'menuUrl', 'website', 'address', 'cuisine', 'description', 'favorite'] as const;
 export type RestaurantField = (typeof RESTAURANT_FIELDS)[number];
 export const ORDER_FIELDS = ['restaurant', 'restaurantName', 'items', 'orderedAt', 'rating', 'total', 'method', 'description'] as const;
 export type OrderField = (typeof ORDER_FIELDS)[number];
@@ -29,6 +29,7 @@ export type OrderField = (typeof ORDER_FIELDS)[number];
 export const FIELD_LABELS: Record<RestaurantField | OrderField, string> = {
   name: 'Name',
   phone: 'Phone',
+  phoneExt: 'Phone extension',
   menuUrl: 'Menu link',
   website: 'Website',
   address: 'Address',
@@ -139,8 +140,12 @@ interface Rule {
   avoid?: RegExp;
 }
 
+/** Words for an extension or menu option column. */
+const EXT = /ext|extension|option|opt\b|press|dial/;
+
 const RESTAURANT_RULES: Record<Exclude<RestaurantField, 'name'>, Rule> = {
-  phone: { words: /phone|tel|mobile|cell|number/, types: TEXT, avoid: /ext|option|opt\b|menu/ },
+  phone: { words: /phone|tel|mobile|cell|number/, types: TEXT, avoid: EXT },
+  phoneExt: { words: EXT, types: [...TEXT, ...NUMBER, ...CHOICE] },
   menuUrl: { words: /menu/, types: TEXT },
   website: { words: /website|web|url|site|link|homepage/, types: TEXT, avoid: /menu/ },
   address: { words: /address|street|location|city/, types: TEXT },
@@ -176,7 +181,7 @@ export function guessColumns(rest: TableMeta | null, order: TableMeta | null): P
     const used = new Set<string>([rest.primaryName]);
     restaurant.name = rest.primaryName;
     // Menu before website, so a "Menu URL" column isn't taken as the website.
-    for (const f of ['menuUrl', 'phone', 'website', 'address', 'cuisine', 'description', 'favorite'] as const) {
+    for (const f of ['menuUrl', 'phone', 'phoneExt', 'website', 'address', 'cuisine', 'description', 'favorite'] as const) {
       restaurant[f] = pick(rest.columns, RESTAURANT_RULES[f], used);
     }
   }
@@ -192,6 +197,15 @@ export function guessColumns(rest: TableMeta | null, order: TableMeta | null): P
     out.items = pick(order.columns, ORDER_RULES.items, used) || (used.has(order.primaryName) ? '' : order.primaryName);
   }
   return { restaurant, order: out };
+}
+
+/**
+ * Saved column choices from before Pickup had a Phone extension field could have the extension
+ * column picked as the phone. Hand that column to the extension and let the guess pick the phone.
+ */
+export function upgradeSavedRestaurant(saved: Mapping['restaurant'], guessed: Mapping['restaurant']): Mapping['restaurant'] {
+  if ('phoneExt' in saved || !saved.phone || !EXT.test(saved.phone.toLowerCase())) return saved;
+  return { ...saved, phone: guessed.phone ?? '', phoneExt: saved.phone };
 }
 
 /** Keeps only columns that still exist (a saved mapping may refer to deleted columns). */
@@ -359,6 +373,7 @@ export async function buildPlan(src: Source, m: Mapping, metas: { restaurant: Ta
         id,
         name,
         phone: get('phone'),
+        phoneExt: get('phoneExt'),
         menuUrl,
         website,
         address: get('address'),
@@ -542,7 +557,9 @@ export async function applyPlan(
       const out: Restaurant = {
         id: old?.id ?? r.id,
         name: r.name,
-        phone: prefer(r.phone, old?.phone),
+        // Drop an old phone value that was really the extension (from an earlier import).
+        phone: prefer(r.phone, old?.phone && old.phone === r.phoneExt ? '' : old?.phone),
+        phoneExt: prefer(r.phoneExt ?? '', old?.phoneExt),
         menuUrl: prefer(r.menuUrl, old?.menuUrl),
         website: prefer(r.website, old?.website),
         address: prefer(r.address, old?.address),

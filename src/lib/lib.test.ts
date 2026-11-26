@@ -11,6 +11,8 @@ describe('format', () => {
     expect(telHref('+1 480.555.0123')).toBe('tel:+14805550123');
     expect(telHref('')).toBeNull();
     expect(telHref('n/a')).toBeNull();
+    expect(telHref('(480) 555-0123', 'Opt 1')).toBe('tel:4805550123,1');
+    expect(telHref('480-555-0123', '')).toBe('tel:4805550123');
   });
   it('only accepts web links', () => {
     expect(normalizeUrl('pho43.com/menu')).toBe('https://pho43.com/menu');

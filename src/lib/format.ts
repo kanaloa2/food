@@ -62,14 +62,18 @@ export function formatMoney(n: number | null | undefined): string {
   return n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 }
 
-/** A tel: link for a phone number as typed, or null if it has no digits. */
-export function telHref(phone: string): string | null {
+/**
+ * A tel: link for a phone number as typed, or null if it has no digits. An extension or menu
+ * option with digits ("Opt 1", "x204") is dialed after a pause.
+ */
+export function telHref(phone: string, ext = ''): string | null {
   const trimmed = phone.trim();
   // Keep a leading +, digits, and pause/extension marks; drop spaces, dashes, brackets, dots.
   const cleaned = trimmed.replace(/(?!^\+)[^\d,;]/g, '').replace(/^\+?$/, '');
   const digits = cleaned.replace(/\D/g, '');
   if (digits.length < 3) return null;
-  return `tel:${cleaned}`;
+  const extDigits = ext.replace(/\D/g, '');
+  return `tel:${cleaned}${extDigits && !/[,;]/.test(cleaned) ? `,${extDigits}` : ''}`;
 }
 
 /**

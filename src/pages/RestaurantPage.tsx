@@ -36,7 +36,7 @@ export function RestaurantPage() {
         subtitle={
           <>
             <Stars value={s.avgRating} count={s.rated} />
-            {r.phone && <span className="hero-phone"> · {r.phone}</span>}
+            {r.phone && <span className="hero-phone"> · {r.phone}{r.phoneExt ? `, ${r.phoneExt}` : ''}</span>}
           </>
         }
         description={r.description}

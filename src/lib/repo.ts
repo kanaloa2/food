@@ -15,6 +15,7 @@ export interface RestaurantInput {
   name: string;
   cuisine?: string;
   phone?: string;
+  phoneExt?: string;
   menuUrl?: string;
   website?: string;
   address?: string;
@@ -38,6 +39,7 @@ function restaurantFields(input: RestaurantInput) {
     name,
     cuisine: (input.cuisine ?? '').trim(),
     phone: (input.phone ?? '').trim(),
+    phoneExt: (input.phoneExt ?? '').trim(),
     menuUrl: cleanUrl(input.menuUrl, 'menuUrl'),
     website: cleanUrl(input.website, 'website'),
     address: (input.address ?? '').trim(),

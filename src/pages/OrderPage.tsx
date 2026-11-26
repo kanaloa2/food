@@ -21,7 +21,7 @@ export function OrderPage() {
   if (order === undefined || (order && r === undefined)) return <div className="page" />;
   if (order === null || r === null || !r) return <NotFound what="Order" />;
 
-  const tel = telHref(r.phone);
+  const tel = telHref(r.phone, r.phoneExt);
   const phoneNote = !tel && r.phone.trim() ? r.phone.trim() : '';
 
   return (
@@ -42,6 +42,7 @@ export function OrderPage() {
             {tel ? (
               <a className="btn btn-primary call-number" href={tel} aria-label={`Call ${r.name} at ${r.phone}`}>
                 📞 {r.phone}
+                {r.phoneExt && <span className="call-ext"> · {r.phoneExt}</span>}
               </a>
             ) : (
               <button className="btn btn-secondary" onClick={() => setEditingPlace(true)} title={phoneNote ? `Saved as “${phoneNote}”, which isn’t a phone number` : undefined}>

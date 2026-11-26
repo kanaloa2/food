@@ -5,6 +5,8 @@ export interface Restaurant {
   cuisine: string;
   /** As typed, e.g. "(480) 555-0123". The Call button dials its digits. */
   phone: string;
+  /** Extension or menu option to press after calling, e.g. "Opt 1". */
+  phoneExt?: string;
   /** http(s) link to the menu, or '' */
   menuUrl: string;
   /** http(s) link to the website, or '' */

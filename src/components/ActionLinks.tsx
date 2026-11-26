@@ -4,7 +4,7 @@ import { mapsHref, telHref } from '../lib/format';
 
 /** Call / Menu / Directions / Website buttons for a restaurant (only the ones it has). */
 export function ActionLinks({ r, compact, noCall }: { r: Restaurant; compact?: boolean; noCall?: boolean }) {
-  const tel = noCall ? null : telHref(r.phone);
+  const tel = noCall ? null : telHref(r.phone, r.phoneExt);
   const maps = mapsHref(r.address);
   const size = compact ? ' btn-small' : '';
   // stopPropagation so tapping a button on a card doesn't also open the card.

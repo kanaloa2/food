@@ -17,6 +17,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
   const fields: FieldDef[] = [
     { key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'Pho 43', autoFocus: !existing },
     { key: 'phone', label: 'Phone', type: 'tel', placeholder: '(480) 555-0123', hint: 'Used by the Call button to phone in an order.' },
+    { key: 'phoneExt', label: 'Phone extension', type: 'text', placeholder: 'Opt 1', hint: 'What to press after it answers.' },
     { key: 'menuUrl', label: 'Menu link', type: 'url', placeholder: 'https://…/menu' },
     { key: 'cuisine', label: 'Cuisine', type: 'combo', options: CUISINES, placeholder: 'Or type your own' },
     { key: 'address', label: 'Address', type: 'text', placeholder: '123 Main St, Scottsdale' },
@@ -29,6 +30,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
     ? {
         name: existing.name,
         phone: existing.phone,
+        phoneExt: existing.phoneExt ?? '',
         menuUrl: existing.menuUrl,
         cuisine: existing.cuisine,
         address: existing.address,
@@ -37,7 +39,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
         photo: existing.photo ?? '',
         favorite: existing.favorite ? '1' : '',
       }
-    : { name: '', phone: '', menuUrl: '', cuisine: '', address: '', website: '', description: '' };
+    : { name: '', phone: '', phoneExt: '', menuUrl: '', cuisine: '', address: '', website: '', description: '' };
   return (
     <EntityDialog
       open={open}
@@ -50,6 +52,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
         const input: repo.RestaurantInput = {
           name: v.name ?? '',
           phone: v.phone,
+          phoneExt: v.phoneExt,
           menuUrl: v.menuUrl,
           cuisine: v.cuisine,
           address: v.address,

@@ -12,6 +12,7 @@ import {
   fetchSource,
   FIELD_LABELS,
   guessColumns,
+  upgradeSavedRestaurant,
   guessTables,
   loadTableMeta,
   ORDER_FIELDS,
@@ -178,7 +179,7 @@ export function DataversePanel() {
       m = {
         restaurantTable,
         orderTable,
-        restaurant: saved.restaurantTable === restaurantTable ? { ...guessed.restaurant, ...clean.restaurant } : guessed.restaurant,
+        restaurant: saved.restaurantTable === restaurantTable ? { ...guessed.restaurant, ...upgradeSavedRestaurant(clean.restaurant, guessed.restaurant) } : guessed.restaurant,
         order: saved.orderTable === orderTable ? { ...guessed.order, ...clean.order } : guessed.order,
       };
     }

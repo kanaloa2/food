@@ -8,7 +8,7 @@ export const REMOTE_TABLE: Record<TableName, string> = {
 
 /** The fields that sync, per table (local camelCase names). Anything else stays local. */
 export const COLUMNS: Record<TableName, readonly string[]> = {
-  restaurants: ['id', 'name', 'cuisine', 'phone', 'menuUrl', 'website', 'address', 'description', 'photo', 'favorite', 'createdAt', 'updatedAt'],
+  restaurants: ['id', 'name', 'cuisine', 'phone', 'phoneExt', 'menuUrl', 'website', 'address', 'description', 'photo', 'favorite', 'createdAt', 'updatedAt'],
   orders: ['id', 'restaurantId', 'items', 'orderedAt', 'rating', 'total', 'method', 'description', 'photo', 'createdAt', 'updatedAt'],
 };
 
@@ -23,7 +23,7 @@ const toCamel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUppe
 type Row = Record<string, unknown>;
 
 /** Text columns that are NOT NULL on the server: missing locally = ''. */
-const TEXT = new Set(['cuisine', 'phone', 'menuUrl', 'website', 'address', 'description', 'items', 'method']);
+const TEXT = new Set(['cuisine', 'phone', 'phoneExt', 'menuUrl', 'website', 'address', 'description', 'items', 'method']);
 /** Nullable number columns. */
 const NUMBER = new Set(['rating', 'total']);
 

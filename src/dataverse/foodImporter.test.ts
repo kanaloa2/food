@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { db } from '../db';
 import * as repo from '../lib/repo';
-import { applyPlan, buildPlan, guessColumns, guessTables, stableId, toLocalDateTime, toStars, type Mapping, type TableMeta } from './foodImporter';
+import { applyPlan, buildPlan, guessColumns, guessTables, stableId, toLocalDateTime, toStars, upgradeSavedRestaurant, type Mapping, type TableMeta } from './foodImporter';
 import { FORMATTED } from './api';
 import type { TableInfo } from './api';
 
@@ -62,6 +62,7 @@ describe('Dataverse import', () => {
     expect(g.restaurant).toMatchObject({
       name: 'cr1_name',
       phone: 'cr1_phonenumber',
+      phoneExt: 'cr1_phoneext',
       menuUrl: 'cr1_menuurl',
       website: 'cr1_website',
       address: 'cr1_address',
@@ -99,6 +100,7 @@ describe('Dataverse import', () => {
           cr1_restaurantid: G1,
           cr1_name: 'Pho 43',
           cr1_phonenumber: '480-555-0123',
+          cr1_phoneext: 'Opt 1',
           cr1_menuurl: 'pho43.example.com/menu',
           cr1_website: 'not a link',
           cr1_cuisine: 3,
@@ -125,7 +127,7 @@ describe('Dataverse import', () => {
     };
     const plan = await buildPlan(src, m, { restaurant: rest, order });
     expect(plan.restaurants).toHaveLength(1);
-    expect(plan.restaurants[0]).toMatchObject({ phone: '480-555-0123', menuUrl: 'https://pho43.example.com/menu', website: '', cuisine: 'Vietnamese', favorite: true });
+    expect(plan.restaurants[0]).toMatchObject({ phone: '480-555-0123', phoneExt: 'Opt 1', menuUrl: 'https://pho43.example.com/menu', website: '', cuisine: 'Vietnamese', favorite: true });
     expect(plan.orders).toHaveLength(1);
     expect(plan.orders[0]).toMatchObject({ items: 'Pho tai', rating: 5, total: 18.46, orderedAt: '2026-05-01T18:30' });
     expect(plan.photos.map((p) => p.record)).toEqual([`cr1_restaurants(${G1})`, `cr1_foodorders(${G2})`]);
@@ -162,5 +164,15 @@ describe('Dataverse import', () => {
     expect(plan.restaurants.map((r) => r.name)).toEqual(['Taco Bus']);
     expect(new Set(plan.orders.map((o) => o.restaurantId)).size).toBe(1);
     expect(plan.warnings.join(' ')).toMatch(/no order date/);
+  });
+
+  it('moves an extension column saved as the phone over to the extension', () => {
+    expect(upgradeSavedRestaurant({ name: 'cr282_name', phone: 'cr282_phoneext' }, { phone: 'cr282_phone', phoneExt: 'cr282_phoneext' })).toEqual({
+      name: 'cr282_name',
+      phone: 'cr282_phone',
+      phoneExt: 'cr282_phoneext',
+    });
+    const fine = { phone: 'cr282_phone', phoneExt: '' };
+    expect(upgradeSavedRestaurant(fine, {})).toBe(fine);
   });
 });
