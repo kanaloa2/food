@@ -27,7 +27,7 @@ npm test
 ## Deploy
 
 - GitHub Pages: every push to `main` runs the tests, builds with `BASE_PATH=/food/` and publishes.
-- Cloudflare Worker `food` (optional): `npm run build && npx wrangler deploy` serves `dist/` as static assets
+- Cloudflare Worker `food`: Workers Builds runs `npx wrangler deploy` on each push to `main`, which builds the app and serves `dist/` as static assets
   (see `wrangler.jsonc`).
 
 ## One-time setup outside the code
