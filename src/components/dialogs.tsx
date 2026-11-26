@@ -4,7 +4,7 @@ import { EntityDialog, type FieldDef, type Values } from './EntityDialog';
 import * as repo from '../lib/repo';
 import { db } from '../db';
 import { CUISINES, ORDER_METHODS, type Order, type Restaurant } from '../types';
-import { nowLocal } from '../lib/format';
+import { nowLocal, telHref } from '../lib/format';
 
 interface Base<T> {
   open: boolean;
@@ -98,6 +98,14 @@ export function OrderDialog({
             labels: { '': 'Pick a restaurant', ...Object.fromEntries(restaurants.map((r) => [r.id, r.name])) },
           },
         ]),
+    {
+      key: 'callLine',
+      type: 'custom',
+      render: (v) => {
+        const r = restaurants.find((x) => x.id === (fixed ?? v.restaurantId));
+        return r ? <CallLine r={r} /> : null;
+      },
+    },
     { key: 'items', label: 'What you ordered', type: 'textarea', placeholder: 'Pad see ew, spring rolls, Thai iced tea' },
     { key: 'orderedAt', label: 'When', type: 'datetime' },
     { key: 'rating', label: 'Rating', type: 'rating' },
@@ -151,4 +159,22 @@ export function OrderDialog({
 function keepRich(edited: string | undefined, original: string | undefined): string | undefined {
   if (original && edited !== undefined && edited.trim() === htmlToText(original).trim()) return original;
   return edited;
+}
+
+/** The restaurant's number (and extension) to call the order in, right in the order form. */
+function CallLine({ r }: { r: Restaurant }) {
+  const tel = telHref(r.phone, r.phoneExt);
+  if (!tel) {
+    return <p className="call-line muted">No phone number saved for {r.name} yet. You can add it on the restaurant's page.</p>;
+  }
+  return (
+    <a className="call-line" href={tel} aria-label={`Call ${r.name} at ${r.phone}`}>
+      <span aria-hidden>📞</span>
+      <span>
+        <strong>{r.phone}</strong>
+        {r.phoneExt && <span className="muted"> · {r.phoneExt}</span>}
+      </span>
+      <span className="call-line-action">Call</span>
+    </a>
+  );
 }

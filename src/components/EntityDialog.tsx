@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { PhotoField } from './PhotoField';
 import { StarInput } from './Stars';
@@ -22,6 +22,8 @@ export type FieldDef =
   | { key: string; label: string; type: 'photo' }
   | { key: string; label: string; type: 'rating' }
   | { key: string; label: string; type: 'checkbox' }
+  /** Not an input: shows something that depends on the other values (e.g. a call link). */
+  | { key: string; label?: string; type: 'custom'; render: (values: Values) => ReactNode }
   /** Pick one of `options` as a chip, or type your own value. */
   | { key: string; label: string; type: 'combo'; options: readonly string[]; placeholder?: string; hint?: string };
 
@@ -88,6 +90,14 @@ function EntityForm({ fields, initial, submitLabel = 'Save', onClose, onSubmit }
         const id = `f-${f.key}`;
         const v = values[f.key] ?? '';
         switch (f.type) {
+          case 'custom': {
+            const content = f.render(values);
+            return content ? (
+              <div className="field" key={f.key}>
+                {content}
+              </div>
+            ) : null;
+          }
           case 'photo':
             return (
               <div className="field" key={f.key}>
