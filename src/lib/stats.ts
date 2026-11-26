@@ -1,3 +1,4 @@
+import { htmlToText } from './richText';
 import type { Order, Restaurant } from '../types';
 
 export interface RestaurantStats {
@@ -61,7 +62,7 @@ export function filterRestaurants(
     if (opts.favoritesOnly && !r.favorite) return false;
     if (opts.cuisine && r.cuisine.toLowerCase() !== opts.cuisine.toLowerCase()) return false;
     if (!q) return true;
-    return [r.name, r.cuisine, r.address, r.description].some((s) => s.toLowerCase().includes(q));
+    return [r.name, r.cuisine, r.address, htmlToText(r.description)].some((s) => s.toLowerCase().includes(q));
   });
   const st = (r: Restaurant) => stats.get(r.id) ?? EMPTY;
   const byName = (a: Restaurant, b: Restaurant) => a.name.localeCompare(b.name);

@@ -1,3 +1,4 @@
+import { htmlToText } from '../lib/richText';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOrders, useRestaurants } from '../hooks';
@@ -30,7 +31,7 @@ export function OrdersPage() {
       if (rating === 'low' && !(o.rating && o.rating <= 2)) return false;
       if (rating === 'unrated' && o.rating) return false;
       if (!q) return true;
-      return [o.items, o.description, o.method, names.get(o.restaurantId) ?? ''].some((s) => s.toLowerCase().includes(q));
+      return [htmlToText(o.items), htmlToText(o.description), o.method, names.get(o.restaurantId) ?? ''].some((s) => s.toLowerCase().includes(q));
     });
     const out: { label: string; orders: typeof list }[] = [];
     for (const o of list) {

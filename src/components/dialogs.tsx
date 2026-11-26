@@ -1,3 +1,4 @@
+import { htmlToText } from '../lib/richText';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { EntityDialog, type FieldDef, type Values } from './EntityDialog';
 import * as repo from '../lib/repo';
@@ -32,7 +33,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
         cuisine: existing.cuisine,
         address: existing.address,
         website: existing.website,
-        description: existing.description,
+        description: htmlToText(existing.description),
         photo: existing.photo ?? '',
         favorite: existing.favorite ? '1' : '',
       }
@@ -53,7 +54,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
           cuisine: v.cuisine,
           address: v.address,
           website: v.website,
-          description: v.description,
+          description: keepRich(v.description, existing?.description),
           photo: v.photo,
           favorite: !!v.favorite,
         };
@@ -105,12 +106,12 @@ export function OrderDialog({
   const src = existing ?? draft;
   const initial: Values = {
     restaurantId: fixed ?? (restaurants.length === 1 ? restaurants[0].id : ''),
-    items: src?.items ?? '',
+    items: htmlToText(src?.items),
     orderedAt: src?.orderedAt ?? nowLocal(),
     rating: src?.rating ? String(src.rating) : '',
     total: src?.total != null ? src.total.toFixed(2) : '',
     method: src?.method ?? '',
-    description: src?.description ?? '',
+    description: existing ? htmlToText(existing.description) : (src?.description ?? ''),
     photo: existing?.photo,
   };
   return (
@@ -124,12 +125,12 @@ export function OrderDialog({
       onSubmit={async (v) => {
         const input: repo.OrderInput = {
           restaurantId: fixed ?? v.restaurantId ?? '',
-          items: v.items,
+          items: keepRich(v.items, existing?.items),
           orderedAt: v.orderedAt,
           rating: v.rating ? Number(v.rating) : null,
           total: repo.parseMoney(v.total),
           method: v.method,
-          description: v.description,
+          description: keepRich(v.description, existing?.description),
           photo: v.photo,
         };
         if (existing) {
@@ -141,4 +142,10 @@ export function OrderDialog({
       }}
     />
   );
+}
+
+/** Keeps imported rich text when the edit left its words unchanged; otherwise saves the new text. */
+function keepRich(edited: string | undefined, original: string | undefined): string | undefined {
+  if (original && edited !== undefined && edited.trim() === htmlToText(original).trim()) return original;
+  return edited;
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useOrder, useRestaurant } from '../hooks';
 import * as repo from '../lib/repo';
 import { formatMoney, formatWhen } from '../lib/format';
+import { firstLine } from '../lib/richText';
 import { Crumbs, Hero, NotFound } from '../components/ui';
 import { OrderDialog } from '../components/dialogs';
 import { StarInput } from '../components/Stars';
@@ -26,7 +27,7 @@ export function OrderPage() {
         photo={order.photo}
         icon="🥡"
         kicker={<Link to={`/restaurants/${r.id}`}>{r.name}</Link>}
-        title={order.items || 'Order'}
+        title={firstLine(order.items) || 'Order'}
         subtitle={[formatWhen(order.orderedAt), order.method, formatMoney(order.total)].filter(Boolean).join(' · ')}
         description={order.description}
         actions={

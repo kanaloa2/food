@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { RichText } from './RichText';
 
 export function Thumb({ photo, icon, size = 'md', alt = '' }: { photo?: string; icon: string; size?: 'sm' | 'md' | 'lg'; alt?: string }) {
   return photo ? (
@@ -46,7 +47,7 @@ export function Hero({
       </div>
       {(description || actions) && (
         <div className="hero-footer">
-          {description && <p className="description">{description}</p>}
+          {description && <RichText text={description} />}
           {actions && <div className="hero-actions">{actions}</div>}
         </div>
       )}

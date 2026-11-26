@@ -1,3 +1,4 @@
+import { firstLine } from '../lib/richText';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRestaurant, useRestaurantOrders } from '../hooks';
@@ -110,7 +111,7 @@ export function RestaurantPage() {
         <section className="panel go-to">
           <p className="kicker">Your go-to</p>
           <p>
-            {s.best.items} <Stars value={s.best.rating} size="sm" />
+            {firstLine(s.best.items)} <Stars value={s.best.rating} size="sm" />
           </p>
           <button
             className="btn btn-small btn-secondary"
