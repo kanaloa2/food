@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
 import { PhotoField } from './PhotoField';
 import { StarInput } from './Stars';
+import { RichTextEditor } from './RichTextEditor';
 import { ValidationError } from '../lib/repo';
 
 export type FieldDef =
@@ -15,6 +16,7 @@ export type FieldDef =
       hint?: string;
     }
   | { key: string; label: string; type: 'textarea'; placeholder?: string; hint?: string }
+  | { key: string; label: string; type: 'richtext'; placeholder?: string; hint?: string }
   | { key: string; label: string; type: 'datetime'; hint?: string }
   | { key: string; label: string; type: 'select'; options: readonly string[]; labels?: Record<string, string>; hint?: string }
   | { key: string; label: string; type: 'photo' }
@@ -115,6 +117,17 @@ function EntityForm({ fields, initial, submitLabel = 'Save', onClose, onSubmit }
                   {f.label}
                 </label>
                 <textarea id={id} value={v} rows={3} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
+                {f.hint && <p className="hint">{f.hint}</p>}
+                {fieldError(f.key)}
+              </div>
+            );
+          case 'richtext':
+            return (
+              <div className="field" key={f.key}>
+                <span className="label" onClick={() => document.getElementById(id)?.focus()}>
+                  {f.label}
+                </span>
+                <RichTextEditor id={id} value={v} placeholder={f.placeholder} onChange={(html) => set(f.key, html)} />
                 {f.hint && <p className="hint">{f.hint}</p>}
                 {fieldError(f.key)}
               </div>

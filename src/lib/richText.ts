@@ -96,3 +96,24 @@ export function sanitizeHtml(html: string): string {
   for (const p of Array.from(root.querySelectorAll('p'))) if (!(p.textContent ?? '').trim() && !p.querySelector('br')) p.remove();
   return root.innerHTML;
 }
+
+/** Plain text as editor HTML: escaped, one paragraph per line. */
+export function plainToHtml(s: string): string {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return s
+    .split('\n')
+    .map((l) => `<p>${l.trim() ? esc(l) : '<br>'}</p>`)
+    .join('');
+}
+
+const FORMATTING = /<(strong|b|em|i|u|s|ul|ol|li|a|h[1-6]|blockquote|sub|sup)\b/i;
+
+/**
+ * What to save from the editor: clean HTML when it has formatting, otherwise plain text,
+ * so unformatted notes stay simple everywhere (search, exports, Dataverse).
+ */
+export function editorToStored(html: string | undefined): string {
+  if (!html) return '';
+  const clean = sanitizeHtml(html);
+  return FORMATTING.test(clean) ? clean : htmlToText(clean);
+}

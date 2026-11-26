@@ -1,4 +1,4 @@
-import { htmlToText } from '../lib/richText';
+import { editorToStored, htmlToText } from '../lib/richText';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { EntityDialog, type FieldDef, type Values } from './EntityDialog';
 import * as repo from '../lib/repo';
@@ -22,7 +22,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
     { key: 'address', label: 'Address', type: 'text', placeholder: '123 Main St, Scottsdale' },
     { key: 'website', label: 'Website', type: 'url', placeholder: 'https://…' },
     { key: 'photo', label: 'Photo', type: 'photo' },
-    { key: 'description', label: 'Notes', type: 'textarea', placeholder: 'Best dishes, parking, pickup window…' },
+    { key: 'description', label: 'Notes', type: 'richtext', placeholder: 'Best dishes, parking, pickup window…' },
     { key: 'favorite', label: 'Favorite', type: 'checkbox' },
   ];
   const initial: Values = existing
@@ -33,7 +33,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
         cuisine: existing.cuisine,
         address: existing.address,
         website: existing.website,
-        description: htmlToText(existing.description),
+        description: existing.description,
         photo: existing.photo ?? '',
         favorite: existing.favorite ? '1' : '',
       }
@@ -54,7 +54,7 @@ export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Rest
           cuisine: v.cuisine,
           address: v.address,
           website: v.website,
-          description: keepRich(v.description, existing?.description),
+          description: editorToStored(v.description),
           photo: v.photo,
           favorite: !!v.favorite,
         };
@@ -101,7 +101,7 @@ export function OrderDialog({
     { key: 'total', label: 'Total', type: 'money', placeholder: '24.50' },
     { key: 'method', label: 'Ordered by', type: 'combo', options: ORDER_METHODS, placeholder: 'Or type your own' },
     { key: 'photo', label: 'Photo', type: 'photo' },
-    { key: 'description', label: 'Notes', type: 'textarea', placeholder: 'Ask for extra sauce next time…' },
+    { key: 'description', label: 'Notes', type: 'richtext', placeholder: 'Ask for extra sauce next time…' },
   ];
   const src = existing ?? draft;
   const initial: Values = {
@@ -111,7 +111,7 @@ export function OrderDialog({
     rating: src?.rating ? String(src.rating) : '',
     total: src?.total != null ? src.total.toFixed(2) : '',
     method: src?.method ?? '',
-    description: existing ? htmlToText(existing.description) : (src?.description ?? ''),
+    description: src?.description ?? '',
     photo: existing?.photo,
   };
   return (
@@ -130,7 +130,7 @@ export function OrderDialog({
           rating: v.rating ? Number(v.rating) : null,
           total: repo.parseMoney(v.total),
           method: v.method,
-          description: keepRich(v.description, existing?.description),
+          description: editorToStored(v.description),
           photo: v.photo,
         };
         if (existing) {
