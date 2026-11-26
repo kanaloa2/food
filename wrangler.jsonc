@@ -1,0 +1,10 @@
+{
+  // Cloudflare Worker that serves the built app (static assets only, no server code).
+  // Build with BASE_PATH unset (served from the root), then `npx wrangler deploy`.
+  "name": "food",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

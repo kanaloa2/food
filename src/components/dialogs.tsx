@@ -1,0 +1,144 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { EntityDialog, type FieldDef, type Values } from './EntityDialog';
+import * as repo from '../lib/repo';
+import { db } from '../db';
+import { CUISINES, ORDER_METHODS, type Order, type Restaurant } from '../types';
+import { nowLocal } from '../lib/format';
+
+interface Base<T> {
+  open: boolean;
+  onClose: () => void;
+  existing?: T;
+  onSaved?: (id: string) => void;
+}
+
+export function RestaurantDialog({ open, onClose, existing, onSaved }: Base<Restaurant>) {
+  const fields: FieldDef[] = [
+    { key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'Pho 43', autoFocus: !existing },
+    { key: 'phone', label: 'Phone', type: 'tel', placeholder: '(480) 555-0123', hint: 'Used by the Call button to phone in an order.' },
+    { key: 'menuUrl', label: 'Menu link', type: 'url', placeholder: 'https://…/menu' },
+    { key: 'cuisine', label: 'Cuisine', type: 'combo', options: CUISINES, placeholder: 'Or type your own' },
+    { key: 'address', label: 'Address', type: 'text', placeholder: '123 Main St, Scottsdale' },
+    { key: 'website', label: 'Website', type: 'url', placeholder: 'https://…' },
+    { key: 'photo', label: 'Photo', type: 'photo' },
+    { key: 'description', label: 'Notes', type: 'textarea', placeholder: 'Best dishes, parking, pickup window…' },
+    { key: 'favorite', label: 'Favorite', type: 'checkbox' },
+  ];
+  const initial: Values = existing
+    ? {
+        name: existing.name,
+        phone: existing.phone,
+        menuUrl: existing.menuUrl,
+        cuisine: existing.cuisine,
+        address: existing.address,
+        website: existing.website,
+        description: existing.description,
+        photo: existing.photo ?? '',
+        favorite: existing.favorite ? '1' : '',
+      }
+    : { name: '', phone: '', menuUrl: '', cuisine: '', address: '', website: '', description: '' };
+  return (
+    <EntityDialog
+      open={open}
+      onClose={onClose}
+      title={existing ? 'Edit restaurant' : 'New restaurant'}
+      submitLabel={existing ? 'Save' : 'Add restaurant'}
+      fields={fields}
+      initial={initial}
+      onSubmit={async (v) => {
+        const input: repo.RestaurantInput = {
+          name: v.name ?? '',
+          phone: v.phone,
+          menuUrl: v.menuUrl,
+          cuisine: v.cuisine,
+          address: v.address,
+          website: v.website,
+          description: v.description,
+          photo: v.photo,
+          favorite: !!v.favorite,
+        };
+        if (existing) {
+          await repo.updateRestaurant(existing.id, input);
+          onSaved?.(existing.id);
+        } else {
+          onSaved?.((await repo.createRestaurant(input)).id);
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Log or edit an order. With `restaurantId` the restaurant is fixed; otherwise you pick one.
+ * `draft` pre-fills a new order (Order again).
+ */
+export function OrderDialog({
+  open,
+  onClose,
+  existing,
+  onSaved,
+  restaurantId,
+  draft,
+}: Base<Order> & { restaurantId?: string; draft?: repo.OrderInput }) {
+  const restaurants = useLiveQuery(() => db.restaurants.orderBy('name').toArray(), []) ?? [];
+  const fixed = existing?.restaurantId ?? draft?.restaurantId ?? restaurantId;
+  const fields: FieldDef[] = [
+    ...(fixed
+      ? []
+      : [
+          {
+            key: 'restaurantId',
+            label: 'Restaurant',
+            type: 'select' as const,
+            options: ['', ...restaurants.map((r) => r.id)],
+            labels: { '': 'Pick a restaurant', ...Object.fromEntries(restaurants.map((r) => [r.id, r.name])) },
+          },
+        ]),
+    { key: 'items', label: 'What you ordered', type: 'textarea', placeholder: 'Pad see ew, spring rolls, Thai iced tea' },
+    { key: 'orderedAt', label: 'When', type: 'datetime' },
+    { key: 'rating', label: 'Rating', type: 'rating' },
+    { key: 'total', label: 'Total', type: 'money', placeholder: '24.50' },
+    { key: 'method', label: 'Ordered by', type: 'combo', options: ORDER_METHODS, placeholder: 'Or type your own' },
+    { key: 'photo', label: 'Photo', type: 'photo' },
+    { key: 'description', label: 'Notes', type: 'textarea', placeholder: 'Ask for extra sauce next time…' },
+  ];
+  const src = existing ?? draft;
+  const initial: Values = {
+    restaurantId: fixed ?? (restaurants.length === 1 ? restaurants[0].id : ''),
+    items: src?.items ?? '',
+    orderedAt: src?.orderedAt ?? nowLocal(),
+    rating: src?.rating ? String(src.rating) : '',
+    total: src?.total != null ? src.total.toFixed(2) : '',
+    method: src?.method ?? '',
+    description: src?.description ?? '',
+    photo: existing?.photo,
+  };
+  return (
+    <EntityDialog
+      open={open}
+      onClose={onClose}
+      title={existing ? 'Edit order' : draft ? 'Order again' : 'Log an order'}
+      submitLabel={existing ? 'Save' : 'Save order'}
+      fields={fields}
+      initial={initial}
+      onSubmit={async (v) => {
+        const input: repo.OrderInput = {
+          restaurantId: fixed ?? v.restaurantId ?? '',
+          items: v.items,
+          orderedAt: v.orderedAt,
+          rating: v.rating ? Number(v.rating) : null,
+          total: repo.parseMoney(v.total),
+          method: v.method,
+          description: v.description,
+          photo: v.photo,
+        };
+        if (existing) {
+          await repo.updateOrder(existing.id, input);
+          onSaved?.(existing.id);
+        } else {
+          onSaved?.((await repo.createOrder(input)).id);
+        }
+      }}
+    />
+  );
+}

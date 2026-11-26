@@ -1,0 +1,593 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { AccountInfo } from '@azure/msal-browser';
+import { checkConfig, loadConfig, redirectUri, saveConfig, type DataverseConfig } from './config';
+import { currentAccount, friendlyAuthError, signIn, signOut } from './auth';
+import { describeTables, listTables, summaryText, type ColumnSummary, type TableInfo } from './api';
+import {
+  applyPlan,
+  buildPlan,
+  cleanMapping,
+  EMPTY_MAPPING,
+  fetchSource,
+  FIELD_LABELS,
+  guessColumns,
+  guessTables,
+  loadTableMeta,
+  ORDER_FIELDS,
+  RESTAURANT_FIELDS,
+  type Mapping,
+  type OrderField,
+  type Plan,
+  type RestaurantField,
+  type TableMeta,
+} from './foodImporter';
+import { reconcileSettings, saveAccountSettings } from './accountSettings';
+
+const MAPPING_KEY = 'food.dataverse.mapping';
+
+function loadMapping(): Mapping | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(MAPPING_KEY) ?? 'null') as Mapping | null;
+    return m && typeof m === 'object' && 'restaurant' in m ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeMapping(m: Mapping) {
+  try {
+    localStorage.setItem(MAPPING_KEY, JSON.stringify(m));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Column types that make sense for each field (others are hidden from its picker). */
+const FIELD_TYPES: Partial<Record<RestaurantField | OrderField, string[]>> = {
+  favorite: ['Boolean'],
+  restaurant: ['Lookup', 'Customer'],
+  orderedAt: ['DateTime'],
+  rating: ['Integer', 'Decimal', 'Double', 'Money', 'BigInt', 'Picklist'],
+  total: ['Integer', 'Decimal', 'Double', 'Money', 'BigInt'],
+};
+const TEXTISH = ['String', 'Memo', 'Picklist', 'Integer', 'Decimal', 'Double', 'Money', 'BigInt', 'Lookup', 'Customer'];
+
+/**
+ * Settings → Import from Dataverse: connect with Microsoft, choose (or accept the guessed)
+ * restaurant and order tables and columns, preview, then import.
+ */
+export function DataversePanel() {
+  const [config, setConfig] = useState<DataverseConfig & { updatedAt?: number }>(loadConfig);
+  const [editing, setEditing] = useState(() => checkConfig(loadConfig()) !== null);
+  const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [tables, setTables] = useState<TableInfo[] | null>(null);
+  const [mapping, setMapping] = useState<Mapping>(() => loadMapping() ?? EMPTY_MAPPING);
+  const [metas, setMetas] = useState<{ restaurant: TableMeta | null; order: TableMeta | null }>({ restaurant: null, order: null });
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [includePhotos, setIncludePhotos] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState('');
+  const [syncNote, setSyncNote] = useState('');
+  const [summary, setSummary] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [, setAttempt] = useState(0);
+  const attemptRef = useRef(0);
+
+  const problem = checkConfig(config);
+
+  // Use the settings saved to the account (entered on any device, or Packlist's connection).
+  useEffect(() => {
+    let cancelled = false;
+    reconcileSettings({ ...loadConfig(), mapping: loadMapping() ?? undefined }).then(({ settings, uploaded }) => {
+      if (cancelled || !settings) return;
+      const { mapping: m, ...cfg } = settings;
+      saveConfig(cfg);
+      setConfig(cfg);
+      if (m) {
+        storeMapping(m);
+        setMapping(m);
+      }
+      setEditing(checkConfig(cfg) !== null);
+      if (uploaded) setSyncNote('Saved these settings to your account, so your other devices use them too.');
+      else if (!settings.updatedAt && checkConfig(cfg) === null) setSyncNote('Using the same Dataverse connection as Packlist.');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (editing || problem) return;
+    currentAccount(config)
+      .then(setAccount)
+      .catch(() => setAccount(null));
+  }, [editing, config.clientId, config.tenantId]);
+
+  async function run<T>(what: string, fn: () => Promise<T>): Promise<T | undefined> {
+    const mine = attemptRef.current;
+    setBusy(what);
+    setError('');
+    try {
+      const result = await fn();
+      return attemptRef.current === mine ? result : undefined;
+    } catch (e) {
+      if (attemptRef.current === mine) setError(friendlyAuthError(e));
+    } finally {
+      if (attemptRef.current === mine) setBusy('');
+    }
+  }
+
+  function progress() {
+    const mine = attemptRef.current;
+    return (msg: string) => attemptRef.current === mine && setBusy(msg);
+  }
+
+  function persist(m: Mapping) {
+    storeMapping(m);
+    const cfg = { ...config, updatedAt: Date.now() };
+    saveConfig(cfg);
+    setConfig(cfg);
+    saveAccountSettings({ ...cfg, mapping: m }).catch(() => {});
+  }
+
+  async function connect() {
+    const acct = await run('Waiting for Microsoft sign-in…', () => signIn(config));
+    if (acct) setAccount(acct);
+  }
+
+  /** Loads the table list and the chosen tables' columns, guessing anything not chosen yet. */
+  async function chooseTables() {
+    setPlan(null);
+    setDone('');
+    const result = await run('Looking for your restaurant and order tables…', async () => {
+      const list = await listTables(config);
+      const saved = loadMapping();
+      const known = (name?: string) => (name && list.some((t) => t.logicalName === name) ? name : '');
+      const guess = guessTables(list);
+      const restaurantTable = known(saved?.restaurantTable) || guess.restaurantTable;
+      const orderTable = known(saved?.orderTable) || guess.orderTable;
+      const next = await loadMetas(list, restaurantTable, orderTable, saved);
+      return { list, ...next };
+    });
+    if (result) {
+      setTables(result.list);
+      setMetas(result.metas);
+      setMapping(result.mapping);
+    }
+  }
+
+  async function loadMetas(list: TableInfo[], restaurantTable: string, orderTable: string, saved: Mapping | null) {
+    const find = (n: string) => list.find((t) => t.logicalName === n);
+    const rt = find(restaurantTable);
+    const ot = find(orderTable);
+    const [restaurant, order] = await Promise.all([rt ? loadTableMeta(config, rt) : null, ot ? loadTableMeta(config, ot) : null]);
+    const guessed = guessColumns(restaurant, order);
+    const base: Mapping = { restaurantTable, orderTable, ...guessed };
+    // Keep saved column choices for tables that haven't changed.
+    let m = base;
+    if (saved) {
+      const clean = cleanMapping(saved, restaurant, order);
+      m = {
+        restaurantTable,
+        orderTable,
+        restaurant: saved.restaurantTable === restaurantTable ? { ...guessed.restaurant, ...clean.restaurant } : guessed.restaurant,
+        order: saved.orderTable === orderTable ? { ...guessed.order, ...clean.order } : guessed.order,
+      };
+    }
+    return { metas: { restaurant, order }, mapping: m };
+  }
+
+  async function changeTable(which: 'restaurantTable' | 'orderTable', value: string) {
+    if (!tables) return;
+    setPlan(null);
+    const next = { ...mapping, [which]: value };
+    const result = await run('Reading the table’s columns…', () =>
+      // Re-guess the columns of the table that changed; keep the other table's choices.
+      loadMetas(tables, next.restaurantTable, next.orderTable, {
+        ...next,
+        restaurant: which === 'restaurantTable' ? {} : mapping.restaurant,
+        order: {},
+      }),
+    );
+    if (result) {
+      setMetas(result.metas);
+      setMapping(which === 'orderTable' ? result.mapping : { ...result.mapping, order: { ...result.mapping.order, ...keepOrder(mapping, result.mapping) } });
+    }
+  }
+
+  async function preview() {
+    setDone('');
+    setPlan(null);
+    if (!metas.restaurant && !metas.order) return setError('Choose a restaurant table, an order table, or both.');
+    if (metas.order && !mapping.order.restaurant && !mapping.order.restaurantName)
+      return setError('Choose which order column says the restaurant: a lookup to your restaurant table, or a text column with its name.');
+    persist(mapping);
+    const say = progress();
+    const p = await run('Reading your data…', async () => buildPlan(await fetchSource(config, mapping, metas, {}, say), mapping, metas));
+    if (p) setPlan(p);
+  }
+
+  async function doImport() {
+    if (!plan) return;
+    setImporting(true);
+    const say = progress();
+    const r = await run('Importing…', () => applyPlan(config, plan, { includePhotos, onProgress: say }));
+    setImporting(false);
+    if (r) {
+      const n = (c: number, one: string) => `${c} ${one}${c === 1 ? '' : 's'}`;
+      setDone(
+        `Imported ${n(r.restaurants, 'restaurant')} and ${n(r.orders, 'order')}` +
+          (includePhotos && plan.photos.length ? ` with ${n(r.photos, 'photo')}` : '') +
+          '. It’s syncing to your account now.' +
+          (r.merged ? ` ${n(r.merged, 'restaurant')} matched ones you’d already added, so they were updated.` : '') +
+          (r.photoFailures ? ` ${n(r.photoFailures, 'photo')} couldn’t be downloaded: ${r.firstPhotoError ?? 'unknown error'}` : ''),
+      );
+      setPlan(null);
+    }
+  }
+
+  async function describe() {
+    const picked = (tables ?? []).filter((t) => t.logicalName === mapping.restaurantTable || t.logicalName === mapping.orderTable);
+    const result = await run('Reading table details…', () => describeTables(config, picked));
+    if (result) setSummary(summaryText(config.envUrl, result));
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError('Couldn’t copy automatically. Select the text below and copy it.');
+    }
+  }
+
+  const setRest = (f: RestaurantField, v: string) => {
+    setPlan(null);
+    setMapping({ ...mapping, restaurant: { ...mapping.restaurant, [f]: v } });
+  };
+  const setOrder = (f: OrderField, v: string) => {
+    setPlan(null);
+    setMapping({ ...mapping, order: { ...mapping.order, [f]: v } });
+  };
+
+  return (
+    <section className="panel">
+      <h2>Import from Dataverse</h2>
+      <p className="muted">
+        Bring in restaurants and pickup orders, with their images, from your Dataverse tables. You’ll see a preview first.
+        Importing again later updates what was imported instead of making copies.
+      </p>
+
+      {editing ? (
+        <form
+          className="form dv-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (problem) return setError(problem);
+            const clean = { envUrl: config.envUrl.trim(), clientId: config.clientId.trim(), tenantId: config.tenantId.trim(), updatedAt: Date.now() };
+            saveConfig(clean);
+            setConfig(clean);
+            setEditing(false);
+            saveAccountSettings({ ...clean, mapping })
+              .then(() => setSyncNote('Saved to your account. Your other devices use these settings too.'))
+              .catch(() => setSyncNote('Saved on this device. It’ll be added to your account next time you open this online.'));
+            setError('');
+          }}
+        >
+          <div className="field">
+            <label className="label" htmlFor="dv-env">
+              Environment URL
+            </label>
+            <input id="dv-env" type="text" value={config.envUrl} onChange={(e) => setConfig({ ...config, envUrl: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="dv-client">
+              Application (client) ID
+            </label>
+            <input
+              id="dv-client"
+              type="text"
+              placeholder="From your Entra app registration’s Overview page"
+              value={config.clientId}
+              onChange={(e) => setConfig({ ...config, clientId: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="dv-tenant">
+              Directory (tenant) ID
+            </label>
+            <input
+              id="dv-tenant"
+              type="text"
+              placeholder="Also on the Overview page"
+              value={config.tenantId}
+              onChange={(e) => setConfig({ ...config, tenantId: e.target.value })}
+            />
+          </div>
+          <p className="hint">
+            In the Entra app, add <code>{redirectUri()}</code> as a single-page application redirect URI.
+          </p>
+          <div className="row-actions">
+            <button type="submit" className="btn btn-primary">
+              Save
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="small">
+            {config.envUrl.replace(/^https:\/\//, '')}
+            {account ? ` · signed in as ${account.username}` : ''}{' '}
+            <button className="link-btn" onClick={() => setEditing(true)}>
+              Change
+            </button>
+          </p>
+          <div className="row-actions">
+            {account ? (
+              <>
+                <button className={tables ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!!busy} onClick={chooseTables}>
+                  {tables ? 'Reload tables' : 'Find my tables'}
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  disabled={!!busy}
+                  onClick={async () => {
+                    await run('Signing out…', () => signOut(config));
+                    setAccount(null);
+                    setTables(null);
+                    setPlan(null);
+                    setSummary('');
+                  }}
+                >
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary" disabled={!!busy} onClick={connect}>
+                Sign in with Microsoft
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {busy && (
+        <p className="muted small" role="status">
+          {busy}{' '}
+          {!importing && (
+            <button
+              className="link-btn"
+              onClick={() => {
+                attemptRef.current++;
+                setAttempt(attemptRef.current);
+                setBusy('');
+              }}
+            >
+              Cancel
+            </button>
+          )}
+        </p>
+      )}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {syncNote && !editing && (
+        <p className="muted small" role="status">
+          {syncNote}
+        </p>
+      )}
+      {done && (
+        <p className="success" role="status">
+          {done} <Link to="/">See your restaurants →</Link>
+        </p>
+      )}
+
+      {account && tables && !editing && (
+        <div className="dv-mapping">
+          {tables.length === 0 ? (
+            <p className="small">No custom tables found in this environment.</p>
+          ) : (
+            <>
+              <div className="dv-map-grid">
+                <TablePick
+                  id="dv-rt"
+                  label="Restaurants table"
+                  tables={tables}
+                  value={mapping.restaurantTable}
+                  disabled={!!busy}
+                  onChange={(v) => changeTable('restaurantTable', v)}
+                />
+                <TablePick
+                  id="dv-ot"
+                  label="Orders table"
+                  tables={tables}
+                  value={mapping.orderTable}
+                  disabled={!!busy}
+                  onChange={(v) => changeTable('orderTable', v)}
+                />
+              </div>
+
+              {metas.restaurant && (
+                <details className="dv-columns" open={!mapping.restaurant.name}>
+                  <summary>
+                    Restaurant columns <span className="muted small">{countMapped(mapping.restaurant)} matched</span>
+                  </summary>
+                  <div className="dv-map-grid">
+                    {RESTAURANT_FIELDS.map((f) => (
+                      <ColumnPick key={f} field={f} meta={metas.restaurant!} value={mapping.restaurant[f] ?? ''} onChange={(v) => setRest(f, v)} />
+                    ))}
+                  </div>
+                  <p className="muted small">Image: {metas.restaurant.image ? metas.restaurant.image.column : 'no image column found'}</p>
+                </details>
+              )}
+              {metas.order && (
+                <details className="dv-columns" open={!mapping.order.restaurant && !mapping.order.restaurantName}>
+                  <summary>
+                    Order columns <span className="muted small">{countMapped(mapping.order)} matched</span>
+                  </summary>
+                  <div className="dv-map-grid">
+                    {ORDER_FIELDS.filter((f) => f !== 'restaurant' || metas.restaurant).map((f) => (
+                      <ColumnPick
+                        key={f}
+                        field={f}
+                        meta={metas.order!}
+                        value={mapping.order[f] ?? ''}
+                        onChange={(v) => setOrder(f, v)}
+                        lookupTarget={f === 'restaurant' ? metas.restaurant?.logicalName : undefined}
+                      />
+                    ))}
+                  </div>
+                  <p className="muted small">Image: {metas.order.image ? metas.order.image.column : 'no image column found'}</p>
+                </details>
+              )}
+
+              <div className="row-actions">
+                <button className="btn btn-primary" disabled={!!busy} onClick={preview}>
+                  {plan ? 'Refresh preview' : 'Preview import'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {plan && !busy && <ImportPreview plan={plan} includePhotos={includePhotos} setIncludePhotos={setIncludePhotos} onImport={doImport} />}
+
+      {account && tables && !editing && (mapping.restaurantTable || mapping.orderTable) && (
+        <details className="dv-advanced">
+          <summary>Advanced: copy table details</summary>
+          <p className="muted small">Lists the chosen tables’ columns and links, with no row data, for troubleshooting.</p>
+          {summary ? (
+            <div className="dv-summary">
+              <div className="row-actions">
+                <button className="btn btn-small btn-primary" onClick={copy}>
+                  {copied ? 'Copied ✓' : 'Copy table details'}
+                </button>
+              </div>
+              <textarea className="dv-output" readOnly value={summary} rows={10} onFocus={(e) => e.target.select()} />
+            </div>
+          ) : (
+            <button className="btn btn-small btn-ghost" disabled={!!busy} onClick={describe}>
+              Get table details
+            </button>
+          )}
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** When the restaurants table changes, the order's restaurant lookup is re-guessed; nothing else. */
+function keepOrder(old: Mapping, next: Mapping): Mapping['order'] {
+  const { restaurant, restaurantName, ...rest } = old.order;
+  void restaurant;
+  void restaurantName;
+  return { ...rest, restaurant: next.order.restaurant ?? '', restaurantName: next.order.restaurant ? '' : (old.order.restaurantName ?? '') };
+}
+
+function countMapped(cols: Record<string, string | undefined>) {
+  return Object.values(cols).filter(Boolean).length;
+}
+
+function TablePick(props: { id: string; label: string; tables: TableInfo[]; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  return (
+    <div className="field">
+      <label className="label" htmlFor={props.id}>
+        {props.label}
+      </label>
+      <select id={props.id} value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
+        <option value="">None</option>
+        {props.tables.map((t) => (
+          <option key={t.logicalName} value={t.logicalName}>
+            {t.displayName} ({t.logicalName})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ColumnPick(props: {
+  field: RestaurantField | OrderField;
+  meta: TableMeta;
+  value: string;
+  onChange: (v: string) => void;
+  lookupTarget?: string;
+}) {
+  const types = FIELD_TYPES[props.field] ?? TEXTISH;
+  const fits = (c: ColumnSummary) => types.includes(c.type) && (!props.lookupTarget || !c.targets || c.targets.includes(props.lookupTarget));
+  const cols = [...props.meta.columns].filter(fits).sort((a, b) => (a.label || a.name).localeCompare(b.label || b.name));
+  const id = `dv-col-${props.meta.logicalName}-${props.field}`;
+  return (
+    <div className="field">
+      <label className="label" htmlFor={id}>
+        {FIELD_LABELS[props.field]}
+      </label>
+      <select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+        <option value="">Don’t import</option>
+        {cols.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.label || c.name} ({c.type})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ImportPreview({
+  plan,
+  includePhotos,
+  setIncludePhotos,
+  onImport,
+}: {
+  plan: Plan;
+  includePhotos: boolean;
+  setIncludePhotos: (v: boolean) => void;
+  onImport: () => void;
+}) {
+  const n = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+  const rated = plan.orders.filter((o) => o.rating !== null).length;
+  const names = plan.restaurants.slice(0, 8).map((r) => r.name);
+  return (
+    <div className="dv-preview">
+      <h3>Ready to import</h3>
+      <ul className="dv-counts">
+        <li>{n(plan.restaurants.length, 'restaurant')}</li>
+        <li>{n(plan.orders.length, 'order')}</li>
+        <li>{n(rated, 'rated order')}</li>
+      </ul>
+      {names.length > 0 && (
+        <p className="muted small">
+          {names.join(', ')}
+          {plan.restaurants.length > names.length ? ` and ${plan.restaurants.length - names.length} more` : ''}.
+        </p>
+      )}
+      {plan.warnings.length > 0 && (
+        <details className="dv-notes">
+          <summary>{n(plan.warnings.length, 'thing')} to know</summary>
+          <ul>
+            {plan.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <label className="toggle">
+        <input type="checkbox" checked={includePhotos} onChange={(e) => setIncludePhotos(e.target.checked)} />
+        Include images ({plan.photos.length ? `${plan.photos.length} found in Dataverse` : 'none found in Dataverse'})
+      </label>
+      <div className="row-actions">
+        <button className="btn btn-primary" disabled={!plan.restaurants.length && !plan.orders.length} onClick={onImport}>
+          Import
+        </button>
+      </div>
+    </div>
+  );
+}
