@@ -1973,3 +1973,27 @@ input[type='date'] {
 input[type='datetime-local']::-webkit-date-and-time-value {
   text-align: left;
 }
+.order-li {
+  position: relative;
+}
+.order-notes {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.order-row .order-total {
+  margin-left: auto;
+  color: var(--text);
+}
+.order-reorder {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.6rem;
+}
+.order-li:has(.order-reorder) .order-main {
+  padding-right: 6.5rem;
+}

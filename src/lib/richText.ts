@@ -41,6 +41,15 @@ export function htmlToText(s: string | null | undefined): string {
     .trim();
 }
 
+/** All lines joined on one line (bullets become " · "), for list previews. */
+export function oneLine(s: string | null | undefined): string {
+  return htmlToText(s)
+    .split('\n')
+    .map((l) => l.replace(/^•\s*/, '').trim())
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** The first non-empty line, for one-line places like list rows. */
 export function firstLine(s: string | null | undefined): string {
   return htmlToText(s).split('\n').find((l) => l.trim()) ?? '';

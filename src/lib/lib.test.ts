@@ -48,7 +48,7 @@ describe('repo', () => {
   it('starts a reorder from the last order, unrated', async () => {
     const r = await repo.createRestaurant({ name: 'X' });
     const o = await repo.createOrder({ restaurantId: r.id, items: 'Burrito', rating: 4, method: 'App' });
-    expect(repo.reorderDraft(o)).toMatchObject({ restaurantId: r.id, items: 'Burrito', method: 'App', rating: null });
+    expect(repo.reorderDraft(o)).toMatchObject({ restaurantId: r.id, items: 'Burrito', method: 'App', rating: null, description: o.description });
     await repo.deleteRestaurant(r.id);
     expect(await db.orders.count()).toBe(0);
   });

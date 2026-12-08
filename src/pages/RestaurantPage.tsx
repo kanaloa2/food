@@ -1,5 +1,5 @@
-import { firstLine } from '../lib/richText';
-import { useState } from 'react';
+import { firstLine, htmlToText, oneLine } from '../lib/richText';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRestaurant, useRestaurantOrders } from '../hooks';
 import * as repo from '../lib/repo';
@@ -19,6 +19,15 @@ export function RestaurantPage() {
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
   const [draft, setDraft] = useState<repo.OrderInput | undefined>();
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return orders ?? [];
+    return (orders ?? []).filter((o) => {
+      const text = [htmlToText(o.items), htmlToText(o.description), o.method].join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [orders, query]);
 
   if (r === undefined || orders === undefined) return <div className="page" />;
   if (r === null) return <NotFound what="Restaurant" />;
@@ -107,12 +116,13 @@ export function RestaurantPage() {
         </div>
       )}
 
-      {s.best && s.best.items && (
+      {s.best && (s.best.items || s.best.description) && (
         <section className="panel go-to">
           <p className="kicker">Your go-to</p>
           <p>
             {firstLine(s.best.items)} <Stars value={s.best.rating} size="sm" />
           </p>
+          {s.best.description && <p className="order-notes">{oneLine(s.best.description)}</p>}
           <button
             className="btn btn-small btn-secondary"
             onClick={() => {
@@ -135,11 +145,35 @@ export function RestaurantPage() {
             </button>
           </Empty>
         ) : (
-          <ul className="order-list">
-            {orders.map((o) => (
-              <OrderRow key={o.id} order={o} />
-            ))}
-          </ul>
+          <>
+            <div className="filters">
+              <input
+                type="search"
+                placeholder="Search what you ordered, like burrito"
+                aria-label={`Search ${r.name} orders`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {shown.length === 0 ? (
+              <Empty icon="🔎" title="No orders match">
+                <p className="muted">Nothing you ordered here mentions “{query.trim()}”.</p>
+              </Empty>
+            ) : (
+              <ul className="order-list">
+                {shown.map((o) => (
+                  <OrderRow
+                    key={o.id}
+                    order={o}
+                    onReorder={(prev) => {
+                      setDraft(repo.reorderDraft(prev));
+                      setLogging(true);
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </section>
 

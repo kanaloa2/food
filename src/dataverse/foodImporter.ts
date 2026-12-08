@@ -38,7 +38,7 @@ export const FIELD_LABELS: Record<RestaurantField | OrderField, string> = {
   favorite: 'Favorite',
   restaurant: 'Restaurant (lookup)',
   restaurantName: 'Restaurant name (text)',
-  items: 'What was ordered',
+  items: 'Order title',
   orderedAt: 'Order date',
   rating: 'Rating',
   total: 'Total',

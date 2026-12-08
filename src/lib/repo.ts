@@ -157,7 +157,7 @@ export async function deleteOrder(id: string): Promise<void> {
 
 /** Values to start a new order from a previous one: same items and method, now, not rated yet. */
 export function reorderDraft(o: Order): OrderInput {
-  return { restaurantId: o.restaurantId, items: o.items, method: o.method, orderedAt: nowLocal(), rating: null, total: o.total, description: '' };
+  return { restaurantId: o.restaurantId, items: o.items, method: o.method, orderedAt: nowLocal(), rating: null, total: o.total, description: o.description };
 }
 
 /** Deletes everything this account has in Pickup, on every device. */

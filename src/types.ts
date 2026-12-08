@@ -27,7 +27,7 @@ export const ORDER_METHODS = ['Phone', 'Website', 'App', 'In person'] as const;
 export interface Order {
   id: string;
   restaurantId: string;
-  /** What you ordered, e.g. "Pad see ew, spring rolls". */
+  /** The order's title, e.g. "Friday dinner". What was in it goes in `description`. */
   items: string;
   /** YYYY-MM-DDTHH:mm (local time) */
   orderedAt: string;

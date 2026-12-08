@@ -106,13 +106,13 @@ export function OrderDialog({
         return r ? <CallLine r={r} /> : null;
       },
     },
-    { key: 'items', label: 'What you ordered', type: 'textarea', placeholder: 'Pad see ew, spring rolls, Thai iced tea' },
+    { key: 'items', label: 'Title', type: 'text', placeholder: 'Friday dinner' },
+    { key: 'description', label: 'What you ordered', type: 'richtext', placeholder: 'Pad see ew, spring rolls, Thai iced tea. Ask for extra sauce…' },
     { key: 'orderedAt', label: 'When', type: 'datetime' },
     { key: 'rating', label: 'Rating', type: 'rating' },
     { key: 'total', label: 'Total', type: 'money', placeholder: '24.50' },
     { key: 'method', label: 'Ordered by', type: 'combo', options: ORDER_METHODS, placeholder: 'Or type your own' },
     { key: 'photo', label: 'Photo', type: 'photo' },
-    { key: 'description', label: 'Notes', type: 'richtext', placeholder: 'Ask for extra sauce next time…' },
   ];
   const src = existing ?? draft;
   const initial: Values = {
